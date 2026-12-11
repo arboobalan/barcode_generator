@@ -128,8 +128,8 @@
                     type="text"
                     id="manualInput"
                     class="form-control"
-                    placeholder="Example: A4D23"
-                    maxlength="8"
+                    placeholder="Example: A1A1"
+                    maxlength="20"
                     autocomplete="off"
                 >
 
@@ -218,7 +218,6 @@ $(document).ready(function () {
 
         };
 
-
         recognition.onresult = function (event) {
 
             let spokenText = event.results[0][0].transcript;
@@ -228,7 +227,6 @@ $(document).ready(function () {
             generateBarcode(spokenText);
 
         };
-
 
         recognition.onerror = function (event) {
 
@@ -246,32 +244,26 @@ $(document).ready(function () {
 
                 case "not-allowed":
                 case "service-not-allowed":
-
                     message = "Microphone permission denied. Allow microphone access in Chrome settings.";
                     break;
 
                 case "audio-capture":
-
                     message = "Microphone not available.";
                     break;
 
                 case "network":
-
                     message = "Voice recognition network error. Check your internet.";
                     break;
 
                 case "no-speech":
-
                     message = "No speech detected. Please try again.";
                     break;
 
                 case "aborted":
-
                     message = "Voice recognition stopped.";
                     break;
 
                 default:
-
                     message = "Voice error: " + event.error;
 
             }
@@ -282,7 +274,6 @@ $(document).ready(function () {
                 .text(message);
 
         };
-
 
         recognition.onend = function () {
 
@@ -310,7 +301,6 @@ $(document).ready(function () {
             .text("Voice recognition is not supported in this browser. Please use manual input.");
 
     }
-
 
     // =================================
     // MICROPHONE CLICK
@@ -343,7 +333,6 @@ $(document).ready(function () {
         }
 
     });
-
 
     // =================================
     // CONVERT SPOKEN NUMBERS
@@ -417,7 +406,6 @@ $(document).ready(function () {
 
     }
 
-
     // =================================
     // CONVERT SPOKEN ALPHABET
     // =================================
@@ -450,6 +438,7 @@ $(document).ready(function () {
             "ess": "S",
             "tee": "T",
             "you": "U",
+            "upper": "U",
             "vee": "V",
             "ex": "X",
             "why": "Y",
@@ -474,7 +463,6 @@ $(document).ready(function () {
         return text;
 
     }
-
 
     // =================================
     // NORMALIZE INPUT
@@ -508,7 +496,6 @@ $(document).ready(function () {
 
     }
 
-
     // =================================
     // GENERATE BARCODE
     // =================================
@@ -518,77 +505,123 @@ $(document).ready(function () {
         let value = normalizeCode(input);
 
         /*
-            Examples:
+            TYPE 1:
+            A37
+            CPN-A-37
 
-            A4D23
-            D11D2
-            F27I32
-            Z99Z99
+            TYPE 2:
+            A37F27
+            CPN-A-37-F-27
 
+            TYPE 3:
+            A4P4U
+            CPN-A-4-P-4-U
         */
 
-        const pattern = /^([A-Z])(\d{1,2})([A-Z])(\d{1,2})$/;
+        let finalCode = "";
 
-        const match = value.match(pattern);
+        // TYPE 1: ONE LETTER + ONE NUMBER
 
-        if (!match) {
+        let type1 = value.match(/^([A-Z])(\d{1,2})$/);
 
-            status
-                .removeClass("text-success")
-                .addClass("text-danger")
-                .text("Invalid code");
+        // TYPE 2: TWO LETTERS + TWO NUMBERS + U
 
+        let type3 = value.match(/^([A-Z])(\d{1,2})([A-Z])(\d{1,2})U$/);
+
+        // TYPE 2: TWO LETTERS + TWO NUMBERS
+
+        let type2 = value.match(/^([A-Z])(\d{1,2})([A-Z])(\d{1,2})$/);
+
+        if (type1) {
+
+            const letter1 = type1[1];
+            const number1 = Number(type1[2]);
+
+            if (number1 < 1 || number1 > 99) {
+
+                showError("Number must be between 1 and 99.");
+                return;
+
+            }
+
+            finalCode = `CPN-${letter1}-${number1}`;
+
+        } else if (type3) {
+
+            const letter1 = type3[1];
+            const number1 = Number(type3[2]);
+
+            const letter2 = type3[3];
+            const number2 = Number(type3[4]);
+
+            if (
+                number1 < 1 || number1 > 99 ||
+                number2 < 1 || number2 > 99
+            ) {
+
+                showError("Both numbers must be between 1 and 99.");
+                return;
+
+            }
+
+            finalCode = `CPN-${letter1}-${number1}-${letter2}-${number2}-U`;
+
+        } else if (type2) {
+
+            const letter1 = type2[1];
+            const number1 = Number(type2[2]);
+
+            const letter2 = type2[3];
+            const number2 = Number(type2[4]);
+
+            if (
+                number1 < 1 || number1 > 99 ||
+                number2 < 1 || number2 > 99
+            ) {
+
+                showError("Both numbers must be between 1 and 99.");
+                return;
+
+            }
+
+            finalCode = `CPN-${letter1}-${number1}-${letter2}-${number2}`;
+
+        } else {
+
+            showError("Invalid code.");
             return;
 
         }
 
-        const letter1 = match[1];
+        // FINAL VALIDATION
 
-        const number1 = Number(match[2]);
+        const validPattern =
+            /^CPN-[A-Z]-(?:[1-9]|[1-9][0-9])(?:-[A-Z]-(?:[1-9]|[1-9][0-9])(?:-U)?)?$/;
 
-        const letter2 = match[3];
-
-        const number2 = Number(match[4]);
-
-        // Validate numbers between 0 and 99
-
-        if (
-            number1 > 99 ||
-            number2 > 99
-        ) {
-
-            status
-                .removeClass("text-success")
-                .addClass("text-danger")
-                .text("Numbers must be between 0 and 99.");
-
-            return;
-
-        }
-
-        // Final code
-
-        const finalCode =
-            `CPN-${letter1}-${number1}-${letter2}-${number2}`;
-
-        // Client-side validation
-        // PHP is not required on GitHub Pages
-
-        if (/^CPN-[A-Z]-(?:[0-9]|[1-9][0-9])-[A-Z]-(?:[0-9]|[1-9][0-9])$/.test(finalCode)) {
+        if (validPattern.test(finalCode)) {
 
             showBarcode(finalCode);
 
         } else {
 
-            status
-                .removeClass("text-success")
-                .addClass("text-danger")
-                .text("Invalid code. Please enter a valid code.");
+            showError("Invalid code. Please enter a valid code.");
 
         }
 
     }
 
+    // =================================
+    // ERROR MESSAGE
+    // =================================
+
+    function showError(message) {
+
+        status
+            .removeClass("text-success text-primary text-warning")
+            .addClass("text-danger")
+            .text(message);
+
+    }
 
     // =================================
     // DISPLAY BARCODE
@@ -645,7 +678,6 @@ $(document).ready(function () {
 
     }
 
-
     // =================================
     // MANUAL INPUT
     // =================================
@@ -655,7 +687,6 @@ $(document).ready(function () {
         this.value = this.value.toUpperCase();
 
     });
-
 
     $("#generateBtn").on("click", function () {
 
@@ -676,7 +707,6 @@ $(document).ready(function () {
 
     });
 
-
     $("#manualInput").on("keypress", function (event) {
 
         if (event.which === 13) {
@@ -686,7 +716,6 @@ $(document).ready(function () {
         }
 
     });
-
 
     // =================================
     // CLEAR BARCODE
