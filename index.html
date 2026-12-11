@@ -1,0 +1,743 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barcode Generator</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+    <style>
+        body {
+            background: #f4f6f9;
+        }
+
+        .barcode-container {
+            max-width: 500px;
+            margin: 70px auto;
+            padding: 35px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            text-align: center;
+        }
+
+        .voice-btn,
+        .clear-btn {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            border: none;
+            color: white;
+            font-size: 25px;
+        }
+
+        .voice-btn {
+            background: #0d6efd;
+        }
+
+        .clear-btn {
+            background: #dc3545;
+        }
+
+        .voice-btn:disabled {
+            opacity: 0.5;
+        }
+
+        #barcode {
+            max-width: 100%;
+            height: auto;
+            margin-top: 20px;
+        }
+
+        #barcodeText {
+            font-size: 22px;
+            font-weight: bold;
+            margin-top: 15px;
+            color: #222;
+            overflow-wrap: anywhere;
+        }
+
+        #status {
+            margin-top: 18px;
+            font-size: 14px;
+        }
+
+        #manualInput {
+            text-transform: uppercase;
+            text-align: center;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .listening {
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(13,110,253,0.5);
+            }
+            70% {
+                box-shadow: 0 0 0 15px rgba(13,110,253,0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(13,110,253,0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="barcode-container">
+
+        <h3 class="mb-4">Barcode Generator</h3>
+
+        <!-- Voice Button -->
+        <button type="button" id="voiceBtn" class="voice-btn">
+            <i class="fa-solid fa-microphone"></i>
+        </button>
+
+        <!-- Clear Button -->
+        <button type="button" id="clearBtn" class="clear-btn d-none">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+
+        <p id="status" class="text-secondary">
+            Click microphone and speak your code.
+        </p>
+
+        <!-- Manual Input -->
+        <div id="manualSection" class="mt-4">
+
+            <p class="small text-secondary">
+                If voice is not supported, enter your code manually.
+            </p>
+
+            <div class="input-group">
+
+                <input
+                    type="text"
+                    id="manualInput"
+                    class="form-control"
+                    placeholder="Example: A4D23"
+                    maxlength="8"
+                    autocomplete="off"
+                >
+
+                <button
+                    type="button"
+                    id="generateBtn"
+                    class="btn btn-primary"
+                >
+                    Generate
+                </button>
+
+            </div>
+
+        </div>
+
+        <!-- Barcode Area -->
+        <div id="barcodeArea" class="d-none">
+
+            <svg id="barcode"></svg>
+
+            <div id="barcodeText"></div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- jQuery -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+<!-- Bootstrap -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- JsBarcode -->
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+
+
+<script>
+
+$(document).ready(function () {
+
+    const voiceBtn = $("#voiceBtn");
+    const clearBtn = $("#clearBtn");
+    const status = $("#status");
+
+    let recognition = null;
+    let isGenerated = false;
+    let isListening = false;
+
+    // =================================
+    // CHECK BROWSER VOICE SUPPORT
+    // =================================
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    // =================================
+    // VOICE RECOGNITION INITIALIZATION
+    // =================================
+
+    if (SpeechRecognition) {
+
+        recognition = new SpeechRecognition();
+
+        recognition.lang = "en-IN";
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 3;
+
+        recognition.onstart = function () {
+
+            isListening = true;
+
+            voiceBtn.addClass("listening");
+
+            voiceBtn.html(
+                '<i class="fa-solid fa-microphone-lines"></i>'
+            );
+
+            status
+                .removeClass("text-danger text-success")
+                .addClass("text-primary")
+                .text("Listening... Speak your code.");
+
+        };
+
+
+        recognition.onresult = function (event) {
+
+            let spokenText = event.results[0][0].transcript;
+
+            console.log("Voice Input:", spokenText);
+
+            generateBarcode(spokenText);
+
+        };
+
+
+        recognition.onerror = function (event) {
+
+            isListening = false;
+
+            voiceBtn.removeClass("listening");
+
+            voiceBtn.html(
+                '<i class="fa-solid fa-microphone"></i>'
+            );
+
+            let message = "";
+
+            switch (event.error) {
+
+                case "not-allowed":
+                case "service-not-allowed":
+
+                    message = "Microphone permission denied. Allow microphone access in Chrome settings.";
+                    break;
+
+                case "audio-capture":
+
+                    message = "Microphone not available.";
+                    break;
+
+                case "network":
+
+                    message = "Voice recognition network error. Check your internet.";
+                    break;
+
+                case "no-speech":
+
+                    message = "No speech detected. Please try again.";
+                    break;
+
+                case "aborted":
+
+                    message = "Voice recognition stopped.";
+                    break;
+
+                default:
+
+                    message = "Voice error: " + event.error;
+
+            }
+
+            status
+                .removeClass("text-primary text-success")
+                .addClass("text-danger")
+                .text(message);
+
+        };
+
+
+        recognition.onend = function () {
+
+            isListening = false;
+
+            voiceBtn.removeClass("listening");
+
+            if (!isGenerated) {
+
+                voiceBtn.html(
+                    '<i class="fa-solid fa-microphone"></i>'
+                );
+
+            }
+
+        };
+
+    } else {
+
+        voiceBtn.prop("disabled", true);
+
+        status
+            .removeClass("text-secondary")
+            .addClass("text-warning")
+            .text("Voice recognition is not supported in this browser. Please use manual input.");
+
+    }
+
+
+    // =================================
+    // MICROPHONE CLICK
+    // =================================
+
+    voiceBtn.on("click", function () {
+
+        if (!recognition) {
+
+            status.text(
+                "This browser does not support voice recognition. Use manual input."
+            );
+
+            return;
+
+        }
+
+        if (isListening) {
+            return;
+        }
+
+        try {
+
+            recognition.start();
+
+        } catch (error) {
+
+            status.text("Unable to start microphone. Please try again.");
+
+        }
+
+    });
+
+
+    // =================================
+    // CONVERT SPOKEN NUMBERS
+    // =================================
+
+    function convertNumberWords(text) {
+
+        text = text.toLowerCase().trim();
+
+        const numbers = {
+
+            zero: "0",
+            one: "1",
+            two: "2",
+            three: "3",
+            four: "4",
+            five: "5",
+            six: "6",
+            seven: "7",
+            eight: "8",
+            nine: "9",
+
+            ten: "10",
+            eleven: "11",
+            twelve: "12",
+            thirteen: "13",
+            fourteen: "14",
+            fifteen: "15",
+            sixteen: "16",
+            seventeen: "17",
+            eighteen: "18",
+            nineteen: "19",
+
+            twenty: "20",
+            thirty: "30",
+            forty: "40",
+            fifty: "50",
+            sixty: "60",
+            seventy: "70",
+            eighty: "80",
+            ninety: "90"
+
+        };
+
+        // Convert combinations like twenty three = 23
+
+        text = text.replace(
+            /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g,
+            function (match, tens, units) {
+
+                return String(
+                    Number(numbers[tens]) +
+                    Number(numbers[units])
+                );
+
+            }
+        );
+
+        // Convert individual number words
+
+        text = text.replace(
+            /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/g,
+            function (word) {
+
+                return numbers[word];
+
+            }
+        );
+
+        return text;
+
+    }
+
+
+    // =================================
+    // CONVERT SPOKEN ALPHABET
+    // =================================
+
+    function convertSpokenLetters(text) {
+
+        const letters = {
+
+            "double you": "W",
+            "ay": "A",
+            "bee": "B",
+            "cee": "C",
+            "see": "C",
+            "dee": "D",
+            "ee": "E",
+            "eff": "F",
+            "gee": "G",
+            "aitch": "H",
+            "eye": "I",
+            "jay": "J",
+            "kay": "K",
+            "ell": "L",
+            "em": "M",
+            "en": "N",
+            "oh": "O",
+            "pee": "P",
+            "cue": "Q",
+            "queue": "Q",
+            "are": "R",
+            "ess": "S",
+            "tee": "T",
+            "you": "U",
+            "vee": "V",
+            "ex": "X",
+            "why": "Y",
+            "zee": "Z",
+            "zed": "Z"
+
+        };
+
+        Object.keys(letters)
+            .sort((a, b) => b.length - a.length)
+            .forEach(function (word) {
+
+                const regex = new RegExp(
+                    "\\b" + word.replace(" ", "\\s+") + "\\b",
+                    "gi"
+                );
+
+                text = text.replace(regex, letters[word]);
+
+            });
+
+        return text;
+
+    }
+
+
+    // =================================
+    // NORMALIZE INPUT
+    // =================================
+
+    function normalizeCode(input) {
+
+        let value = input.toLowerCase().trim();
+
+        // Convert spoken alphabet and numbers
+
+        value = convertSpokenLetters(value);
+
+        value = convertNumberWords(value);
+
+        value = value.toUpperCase();
+
+        // Remove spaces, hyphens and punctuation
+
+        value = value.replace(/[^A-Z0-9]/g, "");
+
+        // Remove CPN prefix if entered
+
+        if (value.startsWith("CPN")) {
+
+            value = value.substring(3);
+
+        }
+
+        return value;
+
+    }
+
+
+    // =================================
+    // GENERATE BARCODE
+    // =================================
+
+    function generateBarcode(input) {
+
+        let value = normalizeCode(input);
+
+        /*
+            Examples:
+
+            A4D23
+            D11D2
+            F27I32
+            Z99Z99
+
+        */
+
+        const pattern = /^([A-Z])(\d{1,2})([A-Z])(\d{1,2})$/;
+
+        const match = value.match(pattern);
+
+        if (!match) {
+
+            status
+                .removeClass("text-success")
+                .addClass("text-danger")
+                .text("Invalid code. Example: A4D23 or D11D2");
+
+            return;
+
+        }
+
+        const letter1 = match[1];
+
+        const number1 = Number(match[2]);
+
+        const letter2 = match[3];
+
+        const number2 = Number(match[4]);
+
+        // Validate numbers between 0 and 99
+
+        if (
+            number1 > 99 ||
+            number2 > 99
+        ) {
+
+            status
+                .removeClass("text-success")
+                .addClass("text-danger")
+                .text("Numbers must be between 0 and 99.");
+
+            return;
+
+        }
+
+        // Final code
+
+        const finalCode =
+            `CPN-${letter1}-${number1}-${letter2}-${number2}`;
+
+        // Client-side validation
+        // PHP is not required on GitHub Pages
+
+        if (/^CPN-[A-Z]-(?:[0-9]|[1-9][0-9])-[A-Z]-(?:[0-9]|[1-9][0-9])$/.test(finalCode)) {
+
+            showBarcode(finalCode);
+
+        } else {
+
+            status
+                .removeClass("text-success")
+                .addClass("text-danger")
+                .text("Invalid code. Please enter a valid code.");
+
+        }
+
+    }
+
+
+    // =================================
+    // DISPLAY BARCODE
+    // =================================
+
+    function showBarcode(finalCode) {
+
+        try {
+
+            JsBarcode("#barcode", finalCode, {
+
+                format: "CODE128",
+                width: 2,
+                height: 90,
+                displayValue: false,
+                margin: 10,
+                background: "#ffffff",
+                lineColor: "#000000"
+
+            });
+
+        } catch (error) {
+
+            status.text("Barcode generation failed.");
+
+            return;
+
+        }
+
+        // Display code
+
+        $("#barcodeText").text(finalCode);
+
+        $("#barcodeArea").removeClass("d-none");
+
+        // Hide microphone
+
+        voiceBtn.addClass("d-none");
+
+        // Show clear icon
+
+        clearBtn.removeClass("d-none");
+
+        // Hide manual input
+
+        $("#manualSection").addClass("d-none");
+
+        isGenerated = true;
+
+        status
+            .removeClass("text-danger text-primary text-warning")
+            .addClass("text-success")
+            .text("");
+
+    }
+
+
+    // =================================
+    // MANUAL INPUT
+    // =================================
+
+    $("#manualInput").on("input", function () {
+
+        this.value = this.value.toUpperCase();
+
+    });
+
+
+    $("#generateBtn").on("click", function () {
+
+        const input = $("#manualInput").val();
+
+        if (!input.trim()) {
+
+            status
+                .removeClass("text-success")
+                .addClass("text-danger")
+                .text("Please enter your code.");
+
+            return;
+
+        }
+
+        generateBarcode(input);
+
+    });
+
+
+    $("#manualInput").on("keypress", function (event) {
+
+        if (event.which === 13) {
+
+            $("#generateBtn").click();
+
+        }
+
+    });
+
+
+    // =================================
+    // CLEAR BARCODE
+    // =================================
+
+    clearBtn.on("click", function () {
+
+        if (recognition && isListening) {
+
+            recognition.stop();
+
+        }
+
+        // Clear barcode
+
+        $("#barcode").empty();
+
+        $("#barcodeText").text("");
+
+        $("#manualInput").val("");
+
+        $("#barcodeArea").addClass("d-none");
+
+        // Show microphone
+
+        voiceBtn.removeClass("d-none");
+
+        voiceBtn.html(
+            '<i class="fa-solid fa-microphone"></i>'
+        );
+
+        // Hide clear icon
+
+        clearBtn.addClass("d-none");
+
+        // Show manual input
+
+        $("#manualSection").removeClass("d-none");
+
+        isGenerated = false;
+
+        status
+            .removeClass("text-danger text-success text-warning text-primary")
+            .addClass("text-secondary")
+            .text("Click microphone and speak your code.");
+
+    });
+
+});
+
+</script>
+
+</body>
+</html>
